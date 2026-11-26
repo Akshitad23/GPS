@@ -24,14 +24,17 @@ MATCH_CONFIG = Config(model="robust", assumed_sigma=4., candidate_radius=35.)
 ROAD_NAMES = {"main": "Hosur Road · main road", "exit": "Exit connector", "service": "Service road"}
 
 
+def project_to_local(coordinates, origin):
+    """Convert latitude/longitude pairs to east/north metres around the junction."""
+    lat, lon = np.radians(coordinates).T
+    lat0, lon0 = np.radians(origin)
+    return 6_371_008.8 * np.stack(((lon - lon0) * np.cos(lat0), lat - lat0), axis=-1)
+
+
 def load_junction():
     data = json.loads(EXTRACT.read_text(encoding="utf8"))
     fork = data["fork_node"]
-    lat0, lon0 = np.radians(data["nodes"][fork])
-    nodes = {}
-    for node, coords in data["nodes"].items():
-        lat, lon = np.radians(coords)
-        nodes[node] = 6_371_008.8 * np.array([(lon - lon0) * np.cos(lat0), lat - lat0])
+    nodes = {node: project_to_local(coords, data["nodes"][fork]) for node, coords in data["nodes"].items()}
     groups, edges, ways = {}, [], {}
     for way in data["ways"]:
         group = way["group"]
@@ -87,33 +90,37 @@ def simulate(roads, groups, path, burst_enabled):
     return np.arange(len(stations)), gps, truth, segments, burst, stations - approach_length
 
 
+def estimate_latest(roads, groups, times, observations):
+    point = observations[-1]
+    candidates = roads.candidates(point, MATCH_CONFIG.candidate_radius)
+    nearest = min(candidates, key=lambda c: c.residual, default=None)
+    frame = {"gps": point.tolist(), "t": int(times[-1]),
+             "nearest_road": groups[nearest.edge.segment] if nearest else None,
+             "nearest_xy": nearest.point.tolist() if nearest else None,
+             "road": None, "estimated_xy": None, "confidence": None, "main_confidence": 0.}
+    try:
+        result = match(roads, times, observations, MATCH_CONFIG)
+    except NoPathError:
+        return frame
+    latest = result["candidates"][-1]
+    posterior = result["posterior"][-1]
+    masses = defaultdict(float)
+    for candidate, probability in zip(latest, posterior):
+        masses[groups[candidate.edge.segment]] += float(probability)
+    road = max(masses, key=masses.get)
+    best = max((i for i, candidate in enumerate(latest)
+                if groups[candidate.edge.segment] == road), key=posterior.__getitem__)
+    frame.update(road=road, estimated_xy=latest[best].point.tolist(),
+                 confidence=min(1., masses[road]), main_confidence=min(1., masses["main"]))
+    return frame
+
+
 def estimate_frames(roads, groups, times, observations):
     """Estimate only the newest sample from each available observation window."""
     frames = []
-    for index, point in enumerate(observations):
-        start = max(0, index + 1 - WINDOW)
-        candidates = roads.candidates(point, MATCH_CONFIG.candidate_radius)
-        nearest = min(candidates, key=lambda c: c.residual, default=None)
-        frame = {"gps": point.tolist(), "t": int(times[index]),
-                 "nearest_road": groups[nearest.edge.segment] if nearest else None,
-                 "nearest_xy": nearest.point.tolist() if nearest else None,
-                 "road": None, "estimated_xy": None, "confidence": None, "main_confidence": 0.}
-        try:
-            result = match(roads, times[start:index + 1], observations[start:index + 1], MATCH_CONFIG)
-        except NoPathError:
-            frames.append(frame)
-            continue
-        latest = result["candidates"][-1]
-        posterior = result["posterior"][-1]
-        masses = defaultdict(float)
-        for candidate, probability in zip(latest, posterior):
-            masses[groups[candidate.edge.segment]] += float(probability)
-        road = max(masses, key=masses.get)
-        best = max((i for i, candidate in enumerate(latest)
-                    if groups[candidate.edge.segment] == road), key=posterior.__getitem__)
-        frame.update(road=road, estimated_xy=latest[best].point.tolist(),
-                     confidence=min(1., masses[road]), main_confidence=min(1., masses["main"]))
-        frames.append(frame)
+    for end in range(1, len(observations) + 1):
+        start = max(0, end - WINDOW)
+        frames.append(estimate_latest(roads, groups, times[start:end], observations[start:end]))
     return frames
 
 

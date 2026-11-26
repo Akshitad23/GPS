@@ -215,7 +215,7 @@ def threshold_for_risk(scores, correct, total, target_risk):
 
     Returns +inf (reject everything) when no nonempty acceptance set qualifies.
     """
-    thresholds, coverage, risk = risk_coverage(scores, correct, total)
+    thresholds, _, risk = risk_coverage(scores, correct, total)
     ok = np.flatnonzero(risk <= target_risk+1e-12)
     return float(thresholds[ok[-1]]) if len(ok) else math.inf
 

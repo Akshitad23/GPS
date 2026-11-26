@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kudlu Gate GPS companion</title>
+  <script src="/companion.js" defer></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #eef3f6; color: #182634; font: 1rem/1.45 system-ui, sans-serif; }
+    main { max-width: 69rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+    h1 { margin: .4rem 0 1rem; font-size: clamp(1.6rem, 5vw, 2.5rem); }
+    h2 { margin: 0 0 .75rem; font-size: 1.2rem; }
+    .columns { display: grid; grid-template-columns: 2fr 1fr; gap: 1rem; align-items: start; }
+    section { min-width: 0; padding: 1rem; border: 1px solid #cdd8e2; border-radius: .65rem; background: white; }
+    form { display: grid; gap: .65rem; }
+    label { display: grid; gap: .2rem; }
+    input, select, button { color: inherit; font: inherit; min-height: 2.75rem; padding: .4rem .6rem; }
+    input, select { width: 100%; background: white; border: 1px solid #8799a9; border-radius: .25rem; }
+    button { width: fit-content; border: 0; border-radius: .25rem; background: #0c4667; color: white; cursor: pointer; }
+    button:disabled { background: #e1e8ee; color: #445767; cursor: default; }
+    a { color: #094b75; }
+    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .85rem; }
+    .note, footer { color: #465868; font-size: .9rem; }
+    #route-map { height: 21rem; border-radius: .25rem; }
+    ol { padding-left: 1.4rem; }
+    footer { margin-top: 1rem; }
+    @media (max-width: 46rem) { .columns { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <main>
+    <a href="/junction">Junction replay</a>
+    <h1>Kudlu Gate GPS companion</h1>
+    <div class="columns">
+      <section aria-labelledby="route-title">
+        <h2 id="route-title">Google Maps route preview</h2>
+        <form id="route-form">
+          <label>Destination preset
+            <select id="preset" disabled>
+              <option value="exit">Service Road</option>
+              <option value="stay">Hosur Road</option>
+              <option value="custom">Custom</option>
+            </select>
+          </label>
+          <label>Origin <input id="origin" required maxlength="300"></label>
+          <button id="gps-origin" type="button" hidden>Use GPS as origin</button>
+          <label>Destination <input id="destination" required maxlength="300"></label>
+          <div class="actions">
+            <button id="preview" type="submit" disabled>Preview here</button>
+            <a id="maps-link" target="_blank" rel="noopener" hidden>Open in Google Maps</a>
+          </div>
+        </form>
+        <p id="route-status" class="note" role="status">Loading route settings…</p>
+        <div id="route-map" hidden></div>
+        <p id="route-warnings" class="note" hidden></p>
+        <details id="route-details" hidden>
+          <summary>Planned steps from Google Maps</summary>
+          <ol id="route-steps"></ol>
+        </details>
+      </section>
+      <section aria-labelledby="gps-title">
+        <h2 id="gps-title">Current road estimate</h2>
+        <p id="gps-status" role="status">Location is off.</p>
+        <p id="gps-quality" class="note" hidden></p>
+        <button id="gps-toggle" type="button" disabled>Start GPS</button>
+        <p class="note">This experimental estimate covers the Kudlu Gate junction. Use the route preview while parked or as a passenger.</p>
+        <p class="note">The local matcher processes recent location readings in memory.</p>
+      </section>
+    </div>
+    <footer>
+      Road data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> ·
+      <a href="https://www.google.com/intl/en/help/terms_maps/">Google Maps terms</a> ·
+      <a href="https://policies.google.com/privacy">Google privacy policy</a>
+    </footer>
+  </main>
+</body>
+</html>

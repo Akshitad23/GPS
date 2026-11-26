@@ -6,3 +6,6 @@ venv/
 .env
 .env.*
 !.env.example
+/android-nav/
+/deliverables/
+/docs/

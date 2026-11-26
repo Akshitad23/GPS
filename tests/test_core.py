@@ -1,6 +1,5 @@
 import itertools
 import unittest
-from dataclasses import replace
 import numpy as np
 from scipy.special import logsumexp
 from gpsmatch.inference import infer, NoPathError

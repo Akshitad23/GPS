@@ -45,19 +45,8 @@ All saved evaluation runs matched, with 100% segment candidate recall. These val
 
 `results/improvements_development_v2` is the completed model-development comparison. `results/improvements_development` is an interrupted older run. `results/benchmark` preserves earlier strict-screening failures; `results/benchmark_with_slack` is the later baseline development benchmark. Keep these result sets distinct and preserve existing manifests.
 
-## Remaining work
+## Later work
 
-1. Freeze a calibration-study protocol with separate development, calibration and test trajectory groups. Keep related noise variants together. Existing inspected evaluation results can inform development, but new final claims need fresh test data after the protocol is fixed.
-2. Evaluate raw posterior confidence and entropy with reliability diagrams, bin counts, risk-coverage curves and uncertainty intervals that resample whole journey groups.
-3. Fit a small calibration mapping on independent-noise journeys and another on a mixture of independent and burst-noise journeys. Evaluate both on the same untouched test groups.
-4. Report probability quality separately from ranking. A monotonic calibration mapping generally preserves ranking and does not by itself improve rejection at matched coverage.
-5. Build a local interactive demo that calls the existing pipeline and displays truth, GPS, assignments and rejected points. Include seed, noise, burst and threshold controls, plus accuracy, coverage, accepted risk, candidate recall and failure rate.
-6. Assemble the report, figures and viva material from the resulting measurements. Broader maps and real-data validation are extensions.
+The calibration study, interactive demo and results write-up are complete. See [Person 2 results](PERSON2_RESULTS.md) for the split protocol, confidence evaluation and figures. The report, paper, LaTeX sources and review slides are in [deliverables](../deliverables/).
 
-Failures must remain in coverage denominators. Risk is undefined when nothing is accepted. Probability metrics exclude unmatched rows with null scores and must be accompanied by match rates. Gaps remove observations, so coverage concerns retained GPS points. The current matcher marks a whole journey unmatched if no complete path exists.
-
-## Context sources
-
-The review covered README.md, all Python source and test files, the learning guide, implementation and validation notes, Person 2 handoff, local continuation handoff, model-improvement notes and saved evaluation outputs.
-
-The supplied shared-chat URL returned a preview page without conversation messages through the available retrieval methods. Its conversation content has not been read. `docs/LOCAL_HANDOFF.md` supplies the local continuation context; `docs/PERSON2_HANDOFF.md` specifies the unfinished calibration and demo work.
+The [README](../README.md) links to the Bellandur replay and Google Maps companion. The [Android field-test checklist](NAVIGATION_TODO.md) tracks validation still needed for live guidance.

@@ -3,152 +3,124 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Junction assistant · GPS map matching</title>
+<title>Bellandur navigation replay</title>
 <style>
-  :root { color-scheme:light; --ink:#172b36; --muted:#50616a; --line:#dbe3e3; --blue:#235cbd; --paper:#f3f6f5; }
-  * { box-sizing:border-box; }
-  body { margin:0; background:var(--paper); color:var(--ink); font:15px/1.5 Inter, "Segoe UI", sans-serif; }
-  header, main, footer { width:min(1260px, calc(100% - 40px)); margin:auto; }
-  header { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:19px 0; border-bottom:1px solid var(--line); }
-  header strong { font-size:16px; }
-  a { color:#1952a5; text-underline-offset:3px; }
-  h1 { font-size:clamp(30px, 5vw, 43px); letter-spacing:-.045em; margin:0; line-height:1.1; }
-  h2 { font-size:17px; letter-spacing:-.015em; margin:0; }
-  p { margin:0; }
-  .intro { display:flex; align-items:end; justify-content:space-between; gap:20px; padding:25px 0 20px; }
-  .intro p { color:var(--muted); margin-top:5px; }
-  .scope { align-self:center; color:var(--muted); font-size:13px; }
-  .layout { display:grid; grid-template-columns:minmax(0, 2.3fr) minmax(270px, 1fr); gap:16px; align-items:start; }
-  .card { background:#fff; border:1px solid var(--line); border-radius:14px; overflow:hidden; }
-  .card-head, .details, .summary, .chart-body { padding:15px 18px; }
-  .card-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; }
-  select, button { font:inherit; border:1px solid #aab8bf; border-radius:7px; background:#fff; color:var(--ink); padding:7px 10px; }
-  select { max-width:100%; }
-  button { cursor:pointer; }
-  button:disabled { opacity:.46; cursor:default; }
-  button.primary { background:#1b477c; color:#fff; border-color:#1b477c; min-width:78px; }
-  :focus-visible { outline:3px solid #2f71d8; outline-offset:3px; }
-  .map { display:block; width:100%; height:auto; background:#eaf0ec; }
-  .map text { font-weight:650; paint-order:stroke; stroke:#f4f7f3; stroke-width:4px; stroke-linejoin:round; fill:var(--ink); }
-  .legend, .overlays, .controls { display:flex; align-items:center; flex-wrap:wrap; gap:8px 15px; }
-  .legend, .overlays { padding:9px 18px; border-top:1px solid var(--line); color:var(--muted); font-size:13px; }
-  .swatch { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; }
-  .controls { padding:12px 18px; border-top:1px solid var(--line); }
-  #scrub { flex:1 1 120px; accent-color:var(--blue); min-width:85px; }
-  #time { font-variant-numeric:tabular-nums; min-width:72px; text-align:right; }
-  input[type=checkbox] { accent-color:var(--blue); vertical-align:middle; }
-  .status { padding:15px 18px; background:#eef4ff; color:#154887; border-block:1px solid #dbe8fb; }
-  .status[data-status=uncertain] { background:#fff4da; color:#774b04; border-color:#f1dfb5; }
-  .status[data-status=passed], .status[data-status=waiting] { background:#f1f5f4; color:var(--ink); border-color:var(--line); }
-  .status strong { display:block; font-size:23px; line-height:1.16; letter-spacing:-.025em; }
-  .status p { margin-top:6px; font-size:13px; }
-  dl { margin:0; }
-  dl div { display:flex; align-items:baseline; justify-content:space-between; gap:12px; padding:8px 0; border-bottom:1px solid #e9eded; }
-  dl div:last-child { border:0; }
-  dt { color:var(--muted); }
-  dd { margin:0; text-align:right; font-weight:650; }
-  .aside { display:grid; gap:16px; }
-  .summary h2 { margin-bottom:4px; }
-  .summary p, .note { color:var(--muted); font-size:13px; }
-  .chart { margin-top:16px; }
-  .chart-body { padding-top:0; }
-  .chart-key { display:flex; flex-wrap:wrap; gap:4px 14px; }
-  .chart-key .burst { display:inline-block; background:#fae7cf; width:12px; height:10px; margin-right:4px; }
-  .chart-key .prompt { color:var(--blue); font-weight:bold; }
-  #confidence { display:block; width:100%; height:124px; cursor:crosshair; }
-  #confidence text { fill:var(--muted); font-size:13px; }
-  .note { min-height:20px; }
-  footer { padding:13px 0 20px; color:var(--muted); font-size:13px; }
-  #load-status:not(:empty) { margin-bottom:12px; font-weight:650; }
-  [hidden] { display:none !important; }
-  @media (max-width:790px) {
-    .layout { grid-template-columns:1fr; }
-    .aside { grid-template-columns:1fr 1fr; }
+  :root {
+    color-scheme: dark;
+    --ground: #0f191f; --panel: #16252d; --border: #2d4551;
+    --ink: #f3f8f9; --muted: #aabec7; --mint: #63e6ba; --amber: #ffbb73; --sky: #8ecffa;
   }
-  @media (max-width:540px) {
-    main, header, footer { width:calc(100% - 20px); }
-    .intro { display:block; }
-    .scope { display:block; margin-top:6px; }
-    .aside { grid-template-columns:1fr; }
-    .map text { font-size:20px; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.45 "Segoe UI", sans-serif; }
+  main, footer { width: min(1260px, calc(100% - 48px)); margin: auto; }
+  header { padding: 36px 0 22px; }
+  .eyebrow { color: var(--mint); font-size: 13px; font-weight: 750; letter-spacing: .08em; }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: clamp(31px, 5vw, 55px); line-height: 1.12; letter-spacing: -.035em; margin: 10px 0 8px; }
+  h2 { font-size: 20px; }
+  .subtitle, .legend, .controls output, .map-head span, .case p, .route-status p, footer { color: var(--muted); }
+  button { border: 1px solid var(--border); border-radius: 9px; background: var(--panel); color: var(--ink);
+    padding: 9px 13px; min-height: 42px; font: inherit; cursor: pointer; }
+  button:hover { border-color: var(--sky); }
+  button[aria-pressed=true] { color: var(--mint); border-color: var(--mint); }
+  #play { background: var(--mint); border-color: var(--mint); color: var(--ground); font-weight: 700; min-width: 76px; }
+  button:disabled, input:disabled { opacity: .55; cursor: default; }
+  :focus-visible { outline: 2px solid var(--sky); outline-offset: 3px; }
+  .scenarios, .controls, .legend, .map-head, .panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .scenarios { margin-bottom: 14px; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(266px, 31%); gap: 16px; align-items: stretch; }
+  .card { border: 1px solid var(--border); border-radius: 16px; background: var(--panel); overflow: hidden; }
+  .map-head, .panel-head { justify-content: space-between; padding: 13px 17px; }
+  #map { display: block; width: 100%; height: auto; background: #122128; }
+  #map text { fill: var(--muted); font-weight: 650; paint-order: stroke; stroke: #122128; stroke-width: 4;
+    stroke-linejoin: round; }
+  .legend, .controls { border-top: 1px solid var(--border); padding: 10px 16px; }
+  .legend { font-size: 13px; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .dot { width: 11px; height: 11px; border: 2px solid var(--ink); border-radius: 50%; }
+  .dot.raw { border-color: var(--amber); }
+  .dot.match { border-color: var(--mint); background: var(--mint); }
+  .controls input { flex: 1 1 85px; width: 85px; accent-color: var(--mint); }
+  output { font-variant-numeric: tabular-nums; }
+  .readings { margin: 0 17px; border-top: 1px solid var(--border); }
+  .readings div { padding: 9px 0; }
+  dt { color: var(--muted); font-size: 14px; }
+  dd { margin: 1px 0 0; font-size: 21px; line-height: 1.2; font-weight: 650; }
+  dd[data-state=drift] { color: var(--amber); }
+  dd[data-state=confirmed] { color: var(--mint); }
+  .route-status { margin: 10px 17px 15px; padding: 12px 13px; border: 1px solid var(--border);
+    border-radius: 10px; background: #102027; }
+  .route-status strong { color: var(--mint); }
+  .route-status p { font-size: 14px; margin-top: 4px; }
+  .case { padding: 13px 16px; margin-top: 14px; }
+  .case h2 { font-size: 16px; margin-bottom: 3px; }
+  .case p { font-size: 14px; }
+  footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 18px;
+    font-size: 12px; margin-top: 18px; padding: 12px 0 18px; border-top: 1px solid var(--border); }
+  footer a { color: var(--muted); text-underline-offset: 3px; }
+  footer strong { color: var(--sky); }
+  [hidden] { display: none !important; }
+  @media (max-width: 760px) {
+    main, footer { width: calc(100% - 24px); }
+    header { padding-top: 24px; }
+    .grid { grid-template-columns: 1fr; }
   }
 </style>
 <script src="/junction.js" defer></script>
 </head>
 <body>
-<header><strong>GPS map matching</strong><a href="/">Calibration demo</a></header>
 <main>
-  <div class="intro">
-    <div><h1>Junction assistant</h1><p id="location">Hosur Road near Kudlu Gate, Bengaluru</p></div>
-    <span class="scope">Real junction · Simulated GPS replay</span>
+  <header>
+    <p class="eyebrow">BENGALURU NAVIGATION / BELLANDUR</p>
+    <h1>When the GPS dot jumps</h1>
+    <p class="subtitle">One fork near RMZ Ecospace, two ways to reach the same destination.</p>
+  </header>
+
+  <div class="scenarios" role="group" aria-label="Replay scenario">
+    <button type="button" class="scenario" data-run="0" aria-pressed="true" disabled>Stay on the main road</button>
+    <button type="button" class="scenario" data-run="1" aria-pressed="false" disabled>Take the service-road exit</button>
   </div>
-  <p id="load-status" role="status"></p>
-  <div class="layout">
-    <section class="card" aria-labelledby="junction-map-label">
-      <div class="card-head">
-        <h2 id="junction-map-label">Junction map</h2>
-        <select id="scenario" aria-label="Replay scenario">
-          <option value="clean">Clean approach</option>
-          <option value="drift-stay" selected>GPS drifts, stay on main road</option>
-          <option value="drift-exit">GPS drifts, take the exit</option>
-        </select>
-      </div>
-      <svg id="map" class="map" viewBox="0 0 760 280" role="img" aria-label="Junction map with planned route and current position estimates"></svg>
-      <div class="legend">
-        <span><i class="swatch" style="background:#235cbd"></i>Planned route</span>
-        <span><i class="swatch" style="background:#ab4960"></i>GPS reading</span>
-        <span><i class="swatch" style="background:#006353"></i>HMM estimate</span>
-      </div>
-      <div class="overlays">
-        <label><input id="truth" type="checkbox"> Show ground truth</label>
-        <label><input id="nearest" type="checkbox"> Compare nearest road</label>
-      </div>
-      <div class="controls">
-        <button type="button" class="primary" id="play" disabled>Play</button>
-        <button type="button" id="step" disabled>Step</button>
-        <button type="button" id="restart" disabled>Restart</button>
-        <input id="scrub" type="range" min="0" max="0" value="0" aria-label="Replay time" disabled>
-        <output id="time" for="scrub">0 / 0 s</output>
-      </div>
-    </section>
-    <div class="aside">
-      <section class="card" aria-labelledby="assistant-label">
-        <div class="card-head"><h2 id="assistant-label">Assistant</h2></div>
-        <div id="status" class="status" role="status" data-status="waiting">
-          <strong id="instruction">Waiting for replay</strong><p id="reason"></p>
+  <p id="load-status" role="status">Loading replay…</p>
+
+  <div id="replay" hidden>
+    <div class="grid">
+      <section class="card" aria-labelledby="map-title">
+        <div class="map-head"><h2 id="map-title">Ecospace junction</h2><span>Westbound →</span></div>
+        <svg id="map" viewBox="0 0 850 302" role="img" aria-label="Mapped main road, exit connector, frontage road, and merge"></svg>
+        <div class="legend">
+          <span><i class="dot"></i>Actual path position</span>
+          <span><i class="dot raw"></i>Reported GPS</span>
+          <span><i class="dot match"></i>Confirmed match</span>
         </div>
-        <dl class="details">
-          <div><dt>Estimated current road</dt><dd id="road">—</dd></div>
-          <div><dt>Planned maneuver</dt><dd id="maneuver">—</dd></div>
-          <div><dt>Model confidence</dt><dd id="score">—</dd></div>
-        </dl>
+        <div class="controls">
+          <button type="button" id="play">Play</button>
+          <button type="button" id="step">Step</button>
+          <button type="button" id="restart">Restart</button>
+          <input type="range" id="scrub" min="0" max="42" value="0" aria-label="Replay time">
+          <output id="time" for="scrub">0 / 42 s</output>
+        </div>
       </section>
-      <section class="card summary" aria-labelledby="summary-label">
-        <h2 id="summary-label">Trip summary</h2>
-        <p id="summary-note">Available at the end of the replay.</p>
-        <dl id="summary" hidden>
-          <div><dt>Wrong road · HMM</dt><dd id="hmm-wrong"></dd></div>
-          <div><dt>Wrong road · nearest</dt><dd id="nearest-wrong"></dd></div>
-          <div><dt>Direction withheld</dt><dd id="uncertain"></dd></div>
-          <div><dt>First correct prompt</dt><dd id="lead"></dd></div>
+
+      <section class="card" aria-labelledby="state-title">
+        <div class="panel-head"><h2 id="state-title">Road identification</h2></div>
+        <dl class="readings">
+          <div><dt>Simulated car</dt><dd id="actual"></dd></div>
+          <div><dt>Nearest-road baseline</dt><dd id="nearest"></dd></div>
+          <div><dt>Android matcher</dt><dd id="matched"></dd></div>
         </dl>
+        <div class="route-status"><strong id="status"></strong><p id="detail"></p></div>
       </section>
     </div>
+    <section class="card case">
+      <h2 id="case-title"></h2>
+      <p id="case-detail"></p>
+    </section>
   </div>
-  <section class="card chart" aria-labelledby="timeline-label">
-    <div class="card-head">
-      <h2 id="timeline-label">Main-road confidence</h2>
-      <div class="chart-key note">
-        <span><i class="burst"></i>GPS burst</span><span><b class="prompt">○</b> First prompt</span>
-        <span>Dashed line: 85% prompt threshold</span>
-      </div>
-    </div>
-    <div class="chart-body">
-      <svg id="confidence" viewBox="0 0 760 124" preserveAspectRatio="none" role="img" aria-label="Replay timeline with GPS burst and first prompt"></svg>
-      <p id="sample" class="note"></p>
-    </div>
-  </section>
 </main>
-<footer><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · One junction, simulated drives</footer>
+
+<footer>
+  <span>Bellandur ORR, Bengaluru / <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></span>
+  <strong>SIMULATED GPS</strong>
+</footer>
 </body>
 </html>

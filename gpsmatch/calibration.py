@@ -77,7 +77,7 @@ class IsotonicCalibrator:
         for x, s, n in zip(unique, sums, counts):
             blocks.append([x, s, n])
             while len(blocks) > 1 and blocks[-2][1]/blocks[-2][2] >= blocks[-1][1]/blocks[-1][2]:
-                x2, s2, n2 = blocks.pop()
+                _, s2, n2 = blocks.pop()
                 blocks[-1][1] += s2
                 blocks[-1][2] += n2
         self.thresholds = np.array([b[0] for b in blocks])

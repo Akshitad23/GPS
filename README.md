@@ -15,21 +15,34 @@ python -m gpsmatch benchmark --seeds 30 --output results/benchmark_with_slack
 
 The `gpsmatch demo` command writes a static comparison figure and CSV/JSON outputs.
 
-## Junction assistant demo
+## Android navigation pilot
 
-Run `python -m gpsmatch.demo_server` and open [the junction replay](http://127.0.0.1:8765/junction). The replay runs locally with a bundled OpenStreetMap extract, so it needs no map API key or network connection.
+The standalone Android app uses Valhalla and Nominatim for Bengaluru driving routes and destination search. Its on-device matcher supplies the road estimate for live guidance. See the [Android setup and recording instructions](android-nav/README.md) and the [field-test checklist](docs/NAVIGATION_TODO.md).
 
-1. Select **Clean approach**, then play. The blue line is the planned route. The GPS dot shows the phone reading, and the green ring shows the HMM estimate.
-2. Select **GPS drifts, stay on main road**. Turn on **Show ground truth** and **Compare nearest road**, then drag the timeline to 10 seconds. The HMM favors the service road even though the simulated car is on the main road. The assistant withholds a direction at this point.
-3. Select **GPS drifts, take the exit**. Compare the first prompt and the route across the connector. Scrub to the end to compare wrong-road estimates, time spent uncertain, and how early the prompt appeared.
+## Bellandur navigation demo
 
-The map is a small surface-road extract near Kudlu Gate on Hosur Road, Bengaluru. The simulated GPS bursts and trips are reproducible, and the matcher uses only the readings that have arrived by each replay frame. Confidence is the HMM's road-level score. The project evaluates the prompts in replay at this one junction. The bundled JSON includes source way IDs and versions. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the ODbL.
+Run `python -m gpsmatch.demo_server` and open [the Bellandur replay](http://127.0.0.1:8765/junction). The page serves bundled replay data and needs no map API key or internet connection.
+
+1. Choose **Stay on the main road** and play or scrub to 18 seconds to see the GPS drift toward the frontage road while the route stays on the ORR.
+2. Choose **Take the service-road exit** and scrub to 29 seconds to see the route update from the confirmed frontage-road segment.
+
+The two traces use mapped geometry near RMZ Ecospace. The Android matcher processed the simulated GPS fixes, and Valhalla returned the replacement route. The comparison uses the nearest mapped road as a baseline. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the ODbL.
+
+## GPS and Google Maps companion
+
+Run `python -m gpsmatch.demo_server` and open [the GPS companion](http://localhost:8765/companion). Select the Hosur Road or Service Road destination preset, then choose **Open in Google Maps** to see which route Google calculates. The presets set the endpoints. Google chooses the route between them. This works without an API key.
+
+Select **Start GPS** to check the device's current road near the Kudlu Gate fork. **Use GPS as origin** copies a recent, precise device reading into the route form. The HMM uses the bundled road graph and shows a road after two consecutive estimates agree with at least 85% model confidence. It withholds the road estimate for stale or imprecise readings and outside the mapped junction. Keep Google Maps open for turn-by-turn navigation. The companion shows a planned route preview and an experimental road estimate while it is open.
+
+To use GPS on an Android phone with USB debugging or on an Android emulator, start the server on your computer, run `adb reverse tcp:8765 tcp:8765`, and open `http://localhost:8765/companion` in Chrome on the device. Grant precise location when prompted. Browsers require HTTPS or localhost for geolocation. The laptop's plain HTTP LAN address does not qualify.
+
+To preview the route in the companion, enable **Maps JavaScript API** and **Routes API** on a billing-enabled Google Cloud project. Restrict the browser key to those APIs and the site's referrer, such as `http://localhost:8765/*` for local testing. Set `GOOGLE_MAPS_BROWSER_KEY` in the shell before launching the server. The browser uses this key to render Google's route and planned steps. It passes only the entered route endpoints to Google for route planning. The phone readings go to the local matcher. [Google Routes Library setup](https://developers.google.com/maps/documentation/javascript/routes/start)
 
 ## Person 2: calibration study and interactive demo
 
 ```powershell
 python -m unittest discover -s tests -v
-python -m gpsmatch.study all --output results/calibration_study   # frozen splits, fit, evaluate (~2 min)
+python -m gpsmatch.study all --output results/calibration_study_new
 python -m gpsmatch.demo_server                                      # open http://127.0.0.1:8765
 ```
 

@@ -1,188 +1,114 @@
 "use strict";
 
 const byId = id => document.getElementById(id);
+const choices = [...document.querySelectorAll(".scenario")];
 const svgNS = "http://www.w3.org/2000/svg";
-const color = { route: "#235cbd", gps: "#ab4960", estimate: "#006353", truth: "#442c87", nearest: "#935907" };
-const instructions = {
-  stay: "Continue on the main road",
-  exit: "Take the service-road exit",
-  uncertain: "Road position uncertain",
-  waiting: "Waiting for the junction",
-  passed: "Junction passed",
-};
-const reasons = {
-  stay: "Recent readings support the main-road approach.",
-  exit: "Recent readings support the main-road approach.",
-  uncertain: "Direction withheld until the main-road estimate is stable.",
-  waiting: "Directions appear 20–100 m before the fork.",
-  passed: "",
+const color = { route: "#4a91a5", match: "#63e6ba", gps: "#ffbb73", truth: "#f3f8f9", border: "#66828e" };
+const statuses = {
+  "Keep current route": ["Keep current route", "The car can continue on the ORR."],
+  "Checking which road you're on": ["Checking the road", "The current route stays visible."],
+  "Checking whether you left the route": ["Checking the exit", "Waiting for more fixes before rerouting."],
+  "Route updated": ["Route updated", "The new route starts on the frontage road."],
 };
 
 let replay;
+let selected = 0;
 let cursor = 0;
-let furthest = 0;
 let timer;
-let request;
-let projection;
-let chartWidth = 760;
 
-function svg(parent, tag, attrs, label) {
-  const el = document.createElementNS(svgNS, tag);
-  for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
-  if (label) el.textContent = label;
-  parent.append(el);
-  return el;
+function svg(parent, tag, attributes, label) {
+  const element = document.createElementNS(svgNS, tag);
+  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+  if (label) element.textContent = label;
+  parent.append(element);
+  return element;
 }
 
-function percent(value) {
-  return value == null ? "Unavailable" : `${(100 * value).toFixed(1)}%`;
+function project([lon, lat]) {
+  const [forkLon, forkLat] = replay.roads["Exit connector"][0];
+  const east = (lon - forkLon) * 108380;
+  const north = (lat - forkLat) * 111195;
+  const angle = 26 * Math.PI / 180;
+  const west = -Math.cos(angle) * east - Math.sin(angle) * north;
+  const south = Math.sin(angle) * east - Math.cos(angle) * north;
+  return [398 + 1.75 * west, 116 + 2.4 * south];
 }
 
-function positionOnMap([x, y]) {
-  const { dx, dy, fx, fy } = projection;
-  const along = (x - fx) * dx + (y - fy) * dy;
-  const across = (y - fy) * dx - (x - fx) * dy;
-  return [389 + 2.55 * along, 147 - 2.55 * across];
+function path(points) {
+  return points.map(point => project(point).map(value => value.toFixed(2)).join(",")).join(" ");
 }
 
-function line(parent, a, b, stroke, width, extra = {}) {
-  svg(parent, "line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke, "stroke-width": width,
-    "stroke-linecap": "round", ...extra });
+function line(parent, points, stroke, width) {
+  svg(parent, "polyline", { points, stroke, "stroke-width": width, fill: "none",
+    "stroke-linejoin": "round", "stroke-linecap": "round" });
 }
 
-function trail(parent, points, stroke, width, opacity = 1, extra = {}) {
-  if (points.length < 2) return;
-  svg(parent, "polyline", { points: points.map(p => p.join(",")).join(" "), fill: "none",
-    stroke, "stroke-width": width, opacity, "stroke-linejoin": "round", "stroke-linecap": "round", ...extra });
+function circle(parent, point, radius, fill, stroke, width) {
+  const [cx, cy] = project(point);
+  svg(parent, "circle", { cx, cy, r: radius, fill, stroke, "stroke-width": width });
 }
 
-function roadLabel(map, group, x, offset) {
-  const spans = replay.segments.filter(segment => segment.road === group)
-    .map(segment => [positionOnMap(segment.a), positionOnMap(segment.b)]);
-  const segment = spans.find(([a, b]) => x >= Math.min(a[0], b[0]) && x <= Math.max(a[0], b[0]));
-  if (!segment) return;
-  const [a, b] = segment;
-  const y = a[1] + (x - a[0]) * (b[1] - a[1]) / (b[0] - a[0]);
-  svg(map, "text", { x, y: y + offset, "font-size": 15 }, group === "main" ? "MAIN ROAD" : "SERVICE ROAD");
-}
-
-function drawMap(frame) {
+function initMap() {
   const map = byId("map");
-  map.replaceChildren();
-  for (const segment of replay.segments) {
-    const a = positionOnMap(segment.a);
-    const b = positionOnMap(segment.b);
-    line(map, a, b, "#bdcbc6", segment.road === "main" ? 19 : 11);
-    line(map, a, b, "#fdfdf9", segment.road === "main" ? 14 : 7);
+  const defs = svg(map, "defs", {});
+  const pattern = svg(defs, "pattern", { id: "grid", width: 32, height: 32, patternUnits: "userSpaceOnUse" });
+  svg(pattern, "circle", { cx: 1, cy: 1, r: .8, fill: "#2d4551" });
+  svg(map, "rect", { width: 850, height: 302, fill: "url(#grid)" });
+  for (const [name, points] of Object.entries(replay.roads)) {
+    const main = name === "Main road";
+    line(map, path(points), "#0c171d", main ? 20 : 14);
+    line(map, path(points), main ? "#607785" : "#465e6b", main ? 12 : 8);
   }
-  trail(map, replay.planned_path.map(positionOnMap), color.route, 4, .8);
-  const [forkX, forkY] = positionOnMap(replay.fork);
-  svg(map, "circle", { cx: forkX, cy: forkY, r: 11, fill: "none", stroke: "#596c71", "stroke-dasharray": "2 3" });
-  line(map, [forkX + 5, forkY - 9], [forkX + 19, forkY - 44], "#596c71", 1);
-  svg(map, "text", { x: forkX + 22, y: forkY - 46, "font-size": 15 }, "EXIT CONNECTOR");
-  roadLabel(map, "main", 555, 32);
-  roadLabel(map, "service", 555, -17);
-  svg(map, "text", { x: 33, y: 45, "font-size": 15 }, "APPROACH →");
-
-  const history = replay.frames.slice(0, cursor + 1);
-  trail(map, history.map(f => positionOnMap(f.gps)), color.gps, 2, .6, { "stroke-dasharray": "2 5" });
-  if (byId("truth").checked) trail(map, history.map(f => positionOnMap(f.truth_xy)), color.truth, 2);
-  const [gx, gy] = positionOnMap(frame.gps);
-  svg(map, "circle", { id: "gps-point", cx: gx, cy: gy, r: 6, fill: color.gps, stroke: "white", "stroke-width": 1.4 });
-  if (frame.burst) svg(map, "circle", { cx: gx, cy: gy, r: 11, fill: "none", stroke: color.gps, "stroke-dasharray": "3 3" });
-  if (frame.estimated_xy) {
-    const [x, y] = positionOnMap(frame.estimated_xy);
-    svg(map, "circle", { id: "estimated-point", cx: x, cy: y, r: 8, fill: "none", stroke: color.estimate, "stroke-width": 3 });
+  svg(map, "polyline", { id: "route-line", fill: "none", "stroke-width": 4, "stroke-linejoin": "round" });
+  const fork = replay.roads["Exit connector"][0];
+  const merge = replay.roads.Merge.at(-1);
+  for (const [point, label] of [[fork, "EXIT"], [merge, "REJOIN"]]) {
+    const [x, y] = project(point);
+    line(map, `${x},${y - 11} ${x},65`, color.border, 1);
+    svg(map, "text", { x, y: 55, "text-anchor": "middle", "font-size": 15 }, label);
   }
-  if (byId("truth").checked) {
-    const [x, y] = positionOnMap(frame.truth_xy);
-    svg(map, "circle", { id: "truth-point", cx: x, cy: y, r: 14, fill: "none", stroke: color.truth, "stroke-width": 2 });
-  }
-  if (byId("nearest").checked && frame.nearest_xy) {
-    const [x, y] = positionOnMap(frame.nearest_xy);
-    svg(map, "rect", { id: "nearest-point", x: x-11, y: y-11, width: 22, height: 22, fill: "none",
-      stroke: color.nearest, "stroke-width": 2, transform: `rotate(45 ${x} ${y})` });
-  }
-  if (byId("truth").checked) svg(map, "text", { x: 33, y: 234, style: `fill:${color.truth}` }, "○ Ground truth");
-  if (byId("nearest").checked) svg(map, "text", { x: 33, y: 257, style: `fill:${color.nearest}` }, "◇ Nearest road");
+  svg(map, "text", { x: 822, y: 92, "text-anchor": "end", "font-size": 17 }, "Main carriageway");
+  line(map, "747,149 747,179", color.border, 1);
+  svg(map, "text", { x: 822, y: 199, "text-anchor": "end", "font-size": 17 }, "Service / frontage road");
+  svg(map, "g", { id: "positions" });
 }
 
-function chartX(index) {
-  return 45 + index * (chartWidth - 65) / (replay.frames.length - 1);
-}
+function drawPositions(sample) {
+  const run = replay.runs[selected];
+  const updated = run.reroute && sample.t >= run.reroute.t;
+  const route = byId("route-line");
+  route.setAttribute("points", path(updated ? run.reroute.shape : replay.roads["Main road"]));
+  route.setAttribute("stroke", updated ? color.match : color.route);
 
-function drawTimeline() {
-  const chart = byId("confidence");
-  const y = value => 92 - 70 * value;
-  chartWidth = chart.clientWidth;
-  chart.setAttribute("viewBox", `0 0 ${chartWidth} 124`);
-  const right = chartX(replay.frames.length - 1);
-  chart.replaceChildren();
-  const seen = replay.frames.slice(0, furthest + 1);
-  const burst = seen.filter(frame => frame.burst);
-  if (burst.length) {
-    const left = chartX(burst[0].t) - 7;
-    svg(chart, "rect", { x: left, y: 14, width: chartX(burst.at(-1).t) - left + 7, height: 78, fill: "#fae7cf" });
-  }
-  for (const tick of [0, .5, 1]) {
-    line(chart, [45, y(tick)], [right, y(tick)], "#dbe3e3", 1);
-    svg(chart, "text", { x: 39, y: y(tick) + 4, "text-anchor": "end" }, `${100 * tick}%`);
-  }
-  const threshold = y(replay.threshold);
-  line(chart, [45, threshold], [right, threshold], "#6e7c82", 1, { "stroke-dasharray": "5 5" });
-  line(chart, [chartX(cursor), 18], [chartX(cursor), 96], "#415969", 1);
-  let points = [];
-  for (const frame of seen) {
-    if (frame.confidence == null) {
-      trail(chart, points, color.estimate, 2);
-      points = [];
-    } else {
-      points.push([chartX(frame.t), y(frame.main_confidence)]);
-    }
-  }
-  trail(chart, points, color.estimate, 2);
-  for (const frame of seen) {
-    if (frame.confidence == null) continue;
-    const cx = chartX(frame.t);
-    const cy = y(frame.main_confidence);
-    svg(chart, "circle", { cx, cy, r: frame.t === cursor ? 5 : 2.6, fill: color.estimate });
-    if (frame.prompt_started) {
-      svg(chart, "circle", { cx, cy, r: 7, fill: "none", stroke: color.route, "stroke-width": 2 });
-    }
-  }
-  const end = replay.frames.at(-1).t;
-  for (let t = 0; t <= end; t += 5) {
-    svg(chart, "text", { x: chartX(t), y: 114, "text-anchor": "middle" }, `${t}s`);
+  const positions = byId("positions");
+  positions.replaceChildren();
+  circle(positions, sample.true, 10, "none", color.truth, 2.5);
+  if (sample.confirmed) circle(positions, sample.match, 5.5, color.match, "none", 0);
+  circle(positions, sample.raw, 14, "none", color.gps, 2);
+  if (sample.drift) {
+    const [x, y] = project(sample.raw);
+    line(positions, `${x},${y + 16} ${x},${y + 41}`, color.gps, 1);
+    svg(positions, "text", { x, y: y + 60, "text-anchor": "middle", "font-size": 16,
+      style: `fill:${color.gps}` }, "GPS drift");
   }
 }
 
 function render() {
-  const frame = replay.frames[cursor];
-  const last = replay.frames.length - 1;
-  const name = road => replay.road_names[road] || "Unmatched";
-  const summary = replay.summary;
-  byId("status").dataset.status = frame.status;
-  byId("instruction").textContent = instructions[frame.status];
-  byId("reason").textContent = reasons[frame.status];
-  byId("road").textContent = name(frame.road);
-  byId("maneuver").textContent = instructions[replay.maneuver];
-  byId("score").textContent = percent(frame.confidence);
+  const run = replay.runs[selected];
+  const sample = run.samples[cursor];
+  const last = run.samples.length - 1;
+  const [title, detail] = statuses[sample.state];
+  byId("actual").textContent = sample.truth_name;
+  byId("nearest").textContent = sample.nearest;
+  byId("nearest").dataset.state = sample.nearest === sample.truth_name ? "" : "drift";
+  byId("matched").textContent = sample.confirmed ? sample.match_name : "Road uncertain";
+  byId("matched").dataset.state = sample.confirmed ? "confirmed" : "";
+  byId("status").textContent = title;
+  byId("detail").textContent = detail;
+  byId("time").textContent = `${sample.t} / ${run.samples[last].t} s`;
   byId("scrub").value = cursor;
-  byId("time").textContent = `${frame.t} / ${last} s`;
-  byId("step").disabled = cursor === last;
-  byId("sample").textContent = `${frame.t}s · ${name(frame.road)} · ${percent(frame.confidence)} confidence`
-    + (frame.burst ? " · GPS burst" : "")
-    + (byId("truth").checked ? ` · True road: ${name(frame.truth_road)}` : "")
-    + (byId("nearest").checked ? ` · Nearest: ${name(frame.nearest_road)}` : "");
-  byId("summary").hidden = furthest !== last;
-  byId("summary-note").textContent = furthest === last ? "Road estimates within 100 m of the fork." : "Available at the end of the replay.";
-  const wrong = (count, unmatched) => `${count} / ${summary.near_fork_samples}${unmatched ? ` (${unmatched} unmatched)` : ""}`;
-  byId("hmm-wrong").textContent = wrong(summary.wrong_estimates, summary.unmatched);
-  byId("nearest-wrong").textContent = wrong(summary.nearest_wrong, summary.nearest_unmatched);
-  byId("uncertain").textContent = `${summary.uncertain_seconds} s`;
-  byId("lead").textContent = summary.prompt_lead_seconds == null ? "No timely prompt" : `${summary.prompt_lead_seconds.toFixed(1)} s before fork`;
-  drawMap(frame);
-  drawTimeline();
+  byId("step").disabled = cursor >= last;
+  drawPositions(sample);
 }
 
 function pause() {
@@ -191,70 +117,62 @@ function pause() {
   byId("play").textContent = "Play";
 }
 
-function goTo(index) {
-  cursor = Math.min(replay.frames.length - 1, Math.max(0, index));
-  furthest = Math.max(cursor, furthest);
+function seek(index) {
+  const last = replay.runs[selected].samples.length - 1;
+  cursor = Math.min(last, Math.max(0, index));
   render();
-  if (cursor === replay.frames.length - 1) pause();
+  if (cursor === last) pause();
+}
+
+function choose(index) {
+  pause();
+  selected = index;
+  const run = replay.runs[selected];
+  for (const button of choices) button.setAttribute("aria-pressed", Number(button.dataset.run) === index);
+  byId("scrub").max = run.samples.length - 1;
+  const drift = run.samples.filter(sample => sample.drift);
+  if (run.reroute) {
+    const delay = run.reroute.t - replay.fork / replay.source.speed_metres_per_second;
+    byId("case-title").textContent = "The car takes the exit";
+    byId("case-detail").textContent =
+      `The matcher requests a reroute ${delay.toFixed(1)} simulated seconds after the fork. Valhalla starts the new route on the confirmed frontage road.`;
+  } else {
+    const nearestWrong = drift.filter(sample => sample.nearest !== sample.truth_name).length;
+    byId("case-title").textContent = "GPS drifts while the car stays on the ORR";
+    byId("case-detail").textContent =
+      `The nearest-road baseline picks the frontage road on ${nearestWrong} of ${drift.length} drift readings. The app keeps its route.`;
+  }
+  seek(0);
 }
 
 async function load() {
-  pause();
-  request?.abort();
-  request = new AbortController();
-  const { signal } = request;
-  replay = undefined;
-  for (const id of ["play", "step", "restart", "scrub", "truth", "nearest"]) byId(id).disabled = true;
-  for (const id of ["map", "confidence", "sample"]) byId(id).replaceChildren();
-  byId("summary").hidden = true;
-  byId("summary-note").textContent = "Available at the end of the replay.";
-  byId("time").textContent = "0 / 0 s";
-  byId("status").dataset.status = "waiting";
-  byId("instruction").textContent = "Waiting for replay";
-  for (const id of ["road", "maneuver", "score"]) byId(id).textContent = "—";
-  byId("reason").textContent = "";
-  byId("load-status").textContent = "Loading replay…";
   try {
-    const response = await fetch(`/api/junction/replay?scenario=${encodeURIComponent(byId("scenario").value)}`, { signal });
-    if (!response.ok) throw new Error("Request failed");
-    const data = await response.json();
-    if (signal.aborted) return;
-    replay = data;
-    const [fx, fy] = replay.fork;
-    const [sx, sy] = replay.planned_path[0];
-    const length = Math.hypot(fx - sx, fy - sy);
-    projection = { fx, fy, dx: (fx - sx) / length, dy: (fy - sy) / length };
-    byId("location").textContent = replay.name;
-    byId("scrub").max = replay.frames.length - 1;
-    byId("load-status").textContent = "";
-    for (const id of ["play", "step", "restart", "scrub", "truth", "nearest"]) byId(id).disabled = false;
-    furthest = 0;
-    goTo(0);
+    const embedded = byId("replay-data");
+    if (embedded) {
+      replay = JSON.parse(embedded.textContent);
+    } else {
+      const response = await fetch("/bellandur-replay.json");
+      if (!response.ok) throw new Error("Replay request failed");
+      replay = await response.json();
+    }
+    initMap();
+    choose(0);
+    byId("replay").hidden = false;
+    byId("load-status").hidden = true;
+    for (const button of choices) button.disabled = false;
   } catch {
-    if (!signal.aborted) byId("load-status").textContent = "Could not load the replay. Switch presets to retry.";
+    byId("load-status").textContent = "Could not load the Bellandur replay.";
   }
 }
 
-byId("scenario").addEventListener("change", load);
+for (const button of choices) button.addEventListener("click", () => choose(Number(button.dataset.run)));
 byId("play").addEventListener("click", () => {
   if (timer !== undefined) return pause();
-  if (cursor === replay.frames.length - 1) {
-    furthest = 0;
-    goTo(0);
-  }
+  if (cursor >= replay.runs[selected].samples.length - 1) seek(0);
   byId("play").textContent = "Pause";
-  timer = setInterval(() => goTo(cursor + 1), 1000);
+  timer = setInterval(() => seek(cursor + 1), 550);
 });
-byId("step").addEventListener("click", () => { pause(); goTo(cursor + 1); });
-byId("restart").addEventListener("click", () => { pause(); furthest = 0; goTo(0); });
-byId("scrub").addEventListener("input", event => { pause(); goTo(Number(event.target.value)); });
-for (const id of ["nearest", "truth"]) byId(id).addEventListener("change", render);
-byId("confidence").addEventListener("click", event => {
-  if (!replay) return;
-  const bounds = byId("confidence").getBoundingClientRect();
-  const x = event.clientX - bounds.left;
-  pause();
-  goTo(Math.round((x - 45) / (chartWidth - 65) * (replay.frames.length - 1)));
-});
-window.addEventListener("resize", () => { if (replay) drawTimeline(); });
+byId("step").addEventListener("click", () => { pause(); seek(cursor + 1); });
+byId("restart").addEventListener("click", () => { pause(); seek(0); });
+byId("scrub").addEventListener("input", event => { pause(); seek(Number(event.target.value)); });
 load();

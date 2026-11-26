@@ -1,7 +1,8 @@
-"""Serve the local calibration demo and the Kudlu Gate junction replay."""
+"""Serve the local calibration demo and the junction replays."""
 import argparse
 import json
 import math
+import os
 from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -9,6 +10,7 @@ from urllib.parse import urlparse, parse_qs
 from .pipeline import Config, run_pipeline
 from . import evaluation as ev
 from .calibration import from_dict
+from .companion import companion_config, match_fixes
 from .junction import junction_replay
 
 STATIC = Path(__file__).with_name("demo_static")
@@ -52,7 +54,8 @@ def run_demo(query, study_dir=DEFAULT_STUDY):
                      burst_angle_degrees=_number(query, "burst_angle_degrees", 90., float),
                      route_variant=_number(query, "route_variant", 0, int))
     result = run_pipeline(config, seed)
-    calibrator = load_calibrator(study_dir, model) if query.get("score", ["raw"])[0] == "calibrated" else None
+    available_calibrator = load_calibrator(study_dir, model)
+    calibrator = available_calibrator if query.get("score", ["raw"])[0] == "calibrated" else None
     rows = result["rows"]
     scores = ev.score_values(rows, "confidence", calibrator)
     s, c = ev.matched_arrays(rows, "confidence", calibrator)
@@ -76,7 +79,7 @@ def run_demo(query, study_dir=DEFAULT_STUDY):
     return {"config": result["config"], "seed": seed, "trajectory_id": result["trajectory_id"],
             "failure": result["failure"], "segments": segments, "points": points,
             "score_kind": "calibrated (Platt, mixture fit)" if calibrator else "raw posterior",
-            "calibrator_available": load_calibrator(study_dir, model) is not None,
+            "calibrator_available": available_calibrator is not None,
             "metrics": {"accuracy": point["accuracy"], "nearest_accuracy": point["nearest_accuracy"],
                         "matched_fraction": point["matched_fraction"],
                         "failure_rate": point["unmatched_rate"],
@@ -106,6 +109,15 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, (STATIC/"junction.html").read_bytes(), "text/html; charset=utf-8")
         elif url.path == "/junction.js":
             self._send(200, (STATIC/"junction.js").read_bytes(), "text/javascript; charset=utf-8")
+        elif url.path == "/bellandur-replay.json":
+            self._send(200, (STATIC/"bellandur_replay.json").read_bytes(), "application/json")
+        elif url.path in ("/companion", "/companion/"):
+            self._send(200, (STATIC/"companion.html").read_bytes(), "text/html; charset=utf-8")
+        elif url.path == "/companion.js":
+            self._send(200, (STATIC/"companion.js").read_bytes(), "text/javascript; charset=utf-8")
+        elif url.path == "/api/junction/companion":
+            browser_key = os.environ.get("GOOGLE_MAPS_BROWSER_KEY", "").strip()
+            self._send(200, json.dumps(companion_config(browser_key)), "application/json")
         elif url.path == "/api/junction/replay":
             try:
                 scenario = parse_qs(url.query).get("scenario", ["drift-stay"])[0]
@@ -121,6 +133,26 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(400, json.dumps({"error": str(error)}), "application/json")
         else:
             self._send(404, "Not found", "text/plain")
+
+    def do_POST(self):
+        if urlparse(self.path).path != "/api/junction/match":
+            self._send(404, "Not found", "text/plain")
+            return
+        if self.headers.get_content_type() != "application/json":
+            self._send(415, '{"error": "Expected application/json"}', "application/json")
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 4096:
+                raise ValueError("Invalid location request size")
+            try:
+                payload = json.loads(self.rfile.read(length))
+            except (UnicodeError, json.JSONDecodeError) as error:
+                raise ValueError("Invalid JSON") from error
+            result = match_fixes(payload)
+            self._send(200, json.dumps(result, allow_nan=False), "application/json")
+        except ValueError as error:
+            self._send(400, json.dumps({"error": str(error)}), "application/json")
 
     def log_message(self, *args):
         pass
